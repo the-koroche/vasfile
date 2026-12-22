@@ -24,7 +24,7 @@ except ImportError as exc:
     ) from exc
 
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 CHARSETS = {
     "standard": " .:-=+*#%@",
     "blocks": " ░▒▓█",
@@ -42,6 +42,11 @@ import re
 import sys
 import time
 from pathlib import Path
+
+try:
+    from tqdm import tqdm
+except ImportError:
+    tqdm = None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -154,7 +159,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        print("\\nplayback: interrupted", file=sys.stderr)
+        raise SystemExit(130)
 '''
 
 
@@ -288,11 +297,15 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     next_frame_time = 0.0
     saved = 0
 
+    progress = tqdm(total=source_frames or None, desc="Converting", unit="frame", dynamic_ncols=True) if tqdm else None
+
     try:
         while True:
             ok, frame = capture.read()
             if not ok:
                 break
+            if progress is not None:
+                progress.update(1)
             source_index = int(capture.get(cv2.CAP_PROP_POS_FRAMES)) - 1
             timestamp = source_index / source_fps
             if timestamp + 1e-9 < next_frame_time:
@@ -304,10 +317,12 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
             frame_path.write_text(ascii_frame, encoding="utf-8", newline="\n")
             next_frame_time += interval
 
-            if saved % 100 == 0:
+            if progress is None and saved % 100 == 0:
                 print(f"generated={saved}", flush=True)
     finally:
         capture.release()
+        if progress is not None:
+            progress.close()
 
     if saved == 0:
         parser.error("no frames were decoded from the input video")
