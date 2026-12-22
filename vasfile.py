@@ -24,7 +24,7 @@ except ImportError as exc:
     ) from exc
 
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 CHARSETS = {
     "standard": " .:-=+*#%@",
     "blocks": " ░▒▓█",
@@ -191,6 +191,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fps", type=float, help="Output frame rate (default: source video FPS)")
     parser.add_argument("--width", type=int, default=80, help="ASCII frame width")
     parser.add_argument("--height", type=int, help="ASCII frame height (default: preserve aspect ratio)")
+    parser.add_argument("--sharpness", type=float, default=1.0,
+                        help="Unsharp-mask strength (0 disables it; range: 0–3)")
     parser.add_argument(
         "--charset", default="standard",
         help="Preset (standard, blocks, binary) or a custom dark-to-light character palette",
@@ -210,9 +212,12 @@ def resolve_charset(value: str) -> str:
     return palette
 
 
-def render_ascii(frame: np.ndarray, width: int, height: int, charset: str) -> str:
+def render_ascii(frame: np.ndarray, width: int, height: int, charset: str, sharpness: float) -> str:
     resized = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
     gray = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY)
+    if sharpness > 0:
+        blurred = cv2.GaussianBlur(gray, (0, 0), sigmaX=1.0)
+        gray = cv2.addWeighted(gray, 1.0 + sharpness, blurred, -sharpness, 0)
     indices = np.rint(gray.astype(np.float32) * (len(charset) - 1) / 255).astype(np.int32)
     return "\n".join("".join(charset[index] for index in row) for row in indices) + "\n"
 
@@ -235,6 +240,8 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         parser.error("--height must be at least 1")
     if args.fps is not None and args.fps <= 0:
         parser.error("--fps must be greater than zero")
+    if not math.isfinite(args.sharpness) or not 0 <= args.sharpness <= 3:
+        parser.error("--sharpness must be between 0 and 3")
 
     try:
         charset = resolve_charset(args.charset)
@@ -291,7 +298,7 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
             if timestamp + 1e-9 < next_frame_time:
                 continue
 
-            ascii_frame = render_ascii(frame, args.width, output_height, charset)
+            ascii_frame = render_ascii(frame, args.width, output_height, charset, args.sharpness)
             saved += 1
             frame_path = output_dir / f"frame{saved:04d}.txt"
             frame_path.write_text(ascii_frame, encoding="utf-8", newline="\n")
@@ -317,6 +324,7 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         "width": args.width,
         "height": output_height,
         "charset": charset,
+        "sharpness": args.sharpness,
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
     metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
