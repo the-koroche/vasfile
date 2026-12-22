@@ -27,7 +27,7 @@ python vasfile.py input.mp4 --output ./output
 Example with a custom palette:
 
 ```bash
-python vasfile.py input.mp4 -o ./output --width 120 --fps 24 --charset " .1@"
+python vasfile.py input.mp4 -o ./output --width 120 --fps 24 --charset " .1@" --sharpness 1.2
 ```
 
 The custom charset is interpreted from darkest to brightest. VASFILE maps grayscale pixel values to the supplied characters in their given order; it does not attempt to calculate the visual brightness of the characters themselves. Spaces are valid palette characters.
@@ -49,6 +49,7 @@ Built-in palettes:
 | `--fps` | Source FPS | Output frame rate; cannot exceed source FPS |
 | `--width` | `80` | ASCII frame width |
 | `--height` | Automatic | ASCII frame height; preserves aspect ratio with character-cell correction |
+| `--sharpness` | `1.0` | Unsharp-mask strength (`0` disables sharpening; range `0`–`3`) |
 | `--charset` | `standard` | Built-in preset or custom dark-to-light character palette |
 | `--overwrite` | Off | Replace existing VASFILE output files |
 | `--playback-help` | Off | Print the standalone player's help |
@@ -70,7 +71,9 @@ output/
 └── playback.py
 ```
 
-`frameinfo.json` stores the frame rate, frame count, dimensions, charset, source video information, and VASFILE version.
+`frameinfo.json` stores the frame rate, frame count, dimensions, charset, sharpness setting, source video information, and VASFILE version.
+
+VASFILE applies moderate unsharp masking by default after resizing each frame to its ASCII dimensions. This emphasizes local contrast and small edges before grayscale values are mapped to characters. Set `--sharpness 0` to disable it; larger values increase the effect.
 
 ## Play the frames
 
