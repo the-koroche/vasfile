@@ -10,13 +10,19 @@ VASFILE converts a video into a sequence of ASCII text frames. The generator als
 - OpenCV
 - NumPy
 
-Install the dependencies:
+Install the required dependencies:
 
 ```bash
 python -m pip install opencv-python numpy
 ```
 
-The generated `playback.py` uses only the Python standard library.
+An optional progress bar is available through `tqdm`:
+
+```bash
+python -m pip install tqdm
+```
+
+When `tqdm` is installed, VASFILE displays a conversion progress bar. Without it, conversion works normally and prints occasional frame-count updates. The generated `playback.py` uses only the Python standard library.
 
 ## Generate frames
 
@@ -107,6 +113,8 @@ python playback.py -o /tmp/current-frame.txt --no-terminal
 | `--end` | Last frame | Last frame number (1-based, inclusive) |
 | `--reverse` | Off | Play the selected range backwards |
 | `--no-terminal` | Off | Suppress per-frame diagnostics |
+
+Press `Ctrl+C` to stop playback cleanly; the player exits with status code `130` without printing a traceback.
 
 The default diagnostic line is intentionally compact:
 
