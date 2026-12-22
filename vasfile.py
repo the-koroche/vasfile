@@ -115,7 +115,7 @@ def main() -> int:
 
     while True:
         cycle_started = time.perf_counter()
-        for frame_number in frame_numbers:
+        for position, frame_number in enumerate(frame_numbers, start=1):
             frame_path = input_dir / f"frame{frame_number:04d}.txt"
             if not frame_path.is_file():
                 candidates = sorted(
@@ -142,7 +142,7 @@ def main() -> int:
                     flush=True,
                 )
 
-            target_elapsed = (frame_number - args.start + 1) * frame_duration
+            target_elapsed = position * frame_duration
             remaining = target_elapsed - (time.perf_counter() - cycle_started)
             if remaining > 0:
                 time.sleep(remaining)
