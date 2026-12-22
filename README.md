@@ -16,13 +16,13 @@ Install the required dependencies:
 python -m pip install opencv-python numpy
 ```
 
-An optional progress bar is available through `tqdm`:
+For a more informative progress display during generation, you can optionally install `tqdm`:
 
 ```bash
 python -m pip install tqdm
 ```
 
-When `tqdm` is installed, VASFILE displays a conversion progress bar. Without it, conversion works normally and prints occasional frame-count updates. The generated `playback.py` uses only the Python standard library.
+VASFILE works normally without it; the generated `playback.py` uses only the Python standard library.
 
 ## Generate frames
 
