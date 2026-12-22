@@ -14,6 +14,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 try:
+    from tqdm import tqdm
+except ImportError:
+    tqdm = None
+
+try:
     import cv2
     import numpy as np
 except ImportError as exc:
@@ -42,11 +47,6 @@ import re
 import sys
 import time
 from pathlib import Path
-
-try:
-    from tqdm import tqdm
-except ImportError:
-    tqdm = None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -162,7 +162,7 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except KeyboardInterrupt:
-        print("\\nplayback: interrupted", file=sys.stderr)
+        print("\nplayback: interrupted", file=sys.stderr)
         raise SystemExit(130)
 '''
 
