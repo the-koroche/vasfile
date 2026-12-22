@@ -1,0 +1,123 @@
+# VASFILE
+
+**VASFILE** means both **Video as File** and **(V)ideo (AS)CII (FILE)**.
+
+VASFILE converts a video into a sequence of ASCII text frames. The generator also writes a standalone `playback.py` into the output directory, so the generated frames can be played without downloading another script.
+
+## Requirements
+
+- Python 3.10+
+- OpenCV
+- NumPy
+
+Install the dependencies:
+
+```bash
+python -m pip install opencv-python numpy
+```
+
+The generated `playback.py` uses only the Python standard library.
+
+## Generate frames
+
+```bash
+python vasfile.py input.mp4 --output ./output
+```
+
+Example with a custom palette:
+
+```bash
+python vasfile.py input.mp4 -o ./output --width 120 --fps 24 --charset " .1@"
+```
+
+The custom charset is interpreted from darkest to brightest. VASFILE maps grayscale pixel values to the supplied characters in their given order; it does not attempt to calculate the visual brightness of the characters themselves. Spaces are valid palette characters.
+
+Built-in palettes:
+
+| Name | Palette |
+|---|---|
+| `standard` | ` .:-=+*#%@` |
+| `blocks` | ` ░▒▓█` |
+| `binary` | ` █` |
+
+### Generator options
+
+| Option | Default | Description |
+|---|---:|---|
+| `input` | Required | Input video |
+| `-o, --output` | Required | Output directory |
+| `--fps` | Source FPS | Output frame rate; cannot exceed source FPS |
+| `--width` | `80` | ASCII frame width |
+| `--height` | Automatic | ASCII frame height; preserves aspect ratio with character-cell correction |
+| `--charset` | `standard` | Built-in preset or custom dark-to-light character palette |
+| `--overwrite` | Off | Replace existing VASFILE output files |
+| `--playback-help` | Off | Print the standalone player's help |
+| `--version` | — | Print VASFILE version |
+
+Run `python vasfile.py --help` to see the generator options and the playback options together.
+
+## Output
+
+A successful conversion creates:
+
+```text
+output/
+├── frame0001.txt
+├── frame0002.txt
+├── frame0003.txt
+├── ...
+├── frameinfo.json
+└── playback.py
+```
+
+`frameinfo.json` stores the frame rate, frame count, dimensions, charset, source video information, and VASFILE version.
+
+## Play the frames
+
+From the output directory:
+
+```bash
+python playback.py
+```
+
+The player writes the current frame to `cframe.txt` by default. This is useful with editors or other tools that reload a file when it changes.
+
+Examples:
+
+```bash
+python playback.py --speed 1.5
+python playback.py --loop
+python playback.py --reverse
+python playback.py --start 100 --end 500
+python playback.py -o /tmp/current-frame.txt --no-terminal
+```
+
+### Playback options
+
+| Option | Default | Description |
+|---|---:|---|
+| `-i, --input` | `.` | Directory containing frames and `frameinfo.json` |
+| `-o, --output` | `cframe.txt` | File overwritten with the current frame |
+| `--speed` | `1.0` | Playback speed multiplier |
+| `--loop` | Off | Repeat playback |
+| `--start` | `1` | First frame number (1-based, inclusive) |
+| `--end` | Last frame | Last frame number (1-based, inclusive) |
+| `--reverse` | Off | Play the selected range backwards |
+| `--no-terminal` | Off | Suppress per-frame diagnostics |
+
+The default diagnostic line is intentionally compact:
+
+```text
+frame=125/300 index=124 time=00:00:04.133/00:00:10.000 write=2.41ms elapsed=4.167 output=cframe.txt
+```
+
+- `frame` is the 1-based frame number and total frame count.
+- `index` is the 0-based frame index.
+- `time` is the frame's timestamp and total video duration.
+- `write` measures the time spent in the Python file-write operation; it does not force a physical disk flush.
+- `elapsed` is monotonic wall-clock time since playback started.
+- `output` is the destination file.
+
+## License
+
+VASFILE is distributed under the WTFPL. See [LICENSE](LICENSE).
