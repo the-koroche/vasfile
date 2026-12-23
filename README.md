@@ -56,7 +56,7 @@ Built-in palettes:
 | `--width` | `80` | ASCII frame width |
 | `--height` | Automatic | ASCII frame height; preserves aspect ratio with character-cell correction |
 | `--sharpness` | `1.0` | Unsharp-mask strength (`0` disables sharpening; range `0`–`5`) |
-| `--motionblur` | `0.0` | Exponential temporal-blur strength (`0` disables it; range `0`–`1`) |
+| `--motionblur` | `0.0` | DIS dense-optical-flow temporal blur (`0` disables it; range `0`–`1`) |
 | `--charset` | `standard` | Built-in preset or custom dark-to-light character palette |
 | `--overwrite` | Off | Replace existing VASFILE output files |
 | `--playback-help` | Off | Print the standalone player's help |
@@ -82,7 +82,7 @@ output/
 
 VASFILE applies moderate unsharp masking by default after resizing each frame to its ASCII dimensions. This emphasizes local contrast and small edges before grayscale values are mapped to characters. Set `--sharpness 0` to disable it; the supported range is `0`–`5`.
 
-Temporal motion blur is optional. `--motionblur` uses an exponential moving average (EMA) of resized grayscale source frames. Its `0`–`1` strength maps to a time constant of up to 250 ms; higher values produce longer trails. EMA is updated for every decoded source frame, even when the requested output FPS is lower, so the effect follows the source video timing. The effect can leave trails across abrupt scene changes.
+Temporal motion blur is optional. `--motionblur` uses OpenCV's DIS Dense Optical Flow to estimate pixel-level movement between consecutive resized grayscale frames. VASFILE reprojects the accumulated temporal image into the current frame with `cv2.remap()` before blending, helping motion trails follow moving objects instead of remaining at their previous screen positions. Its `0`–`1` strength controls temporal persistence, with a maximum time constant of 250 ms. Flow and trail state are updated for every decoded source frame, even when the requested output FPS is lower. The effect is computed at the ASCII output dimensions to keep processing practical; fast motion, occlusion, and abrupt scene changes can still produce artifacts.
 
 ## Play the frames
 
