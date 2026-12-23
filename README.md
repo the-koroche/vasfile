@@ -63,7 +63,7 @@ Example:
 python vasfile.py input.mp4 -o ./output --config vasfile.ini --width 256
 ```
 
-The command-line value `--width 256` overrides `width=192` from the INI file. All explicitly supplied CLI options take precedence over config values. If `--config` is omitted, built-in defaults are used.
+The command-line value `--width 256` overrides `width=192` from the INI file. All explicitly supplied CLI options take precedence over config values. If `--config` is omitted, built-in defaults are used. Add `--dumpconf` to print the final, resolved conversion settings as formatted JSON to standard error before conversion starts. The dump includes the input/output paths and effective values (for example, source-derived FPS, calculated height, and the resolved character palette); conversion then proceeds normally.
 
 Supported generator keys: `fps`, `start`, `end`, `width`, `height`, `sharpness`, `charset`, and `overwrite`. Omit a key to use its built-in default. Use `overwrite=true` or `--overwrite` to allow replacing existing output.
 
@@ -93,6 +93,7 @@ Built-in palettes:
 | `--overwrite` | Off | Replace existing VASFILE output files |
 | `--playback-help` | Off | Print the standalone player's help |
 | `--config` | None | Read generator settings from an INI file |
+| `--dumpconf` | Off | Print the effective conversion settings as JSON to stderr, then continue |
 | `--version` | — | Print VASFILE version |
 
 Run `python vasfile.py --help` to see the generator options and the playback options together.
@@ -138,7 +139,7 @@ reverse=false
 no-terminal=false
 ```
 
-CLI arguments override values from `playback.ini`; boolean settings can also be explicitly disabled with `--no-loop` and `--no-reverse`. Use `--terminal` to re-enable diagnostics when the config sets `no-terminal=true`.
+CLI arguments override values from `playback.ini`; boolean settings can also be explicitly disabled with `--no-loop` and `--no-reverse`. Use `--terminal` to re-enable diagnostics when the config sets `no-terminal=true`. Add `--dumpconf` to print the final playback settings as formatted JSON to standard error before playback begins; the player then continues normally.
 
 The player writes the current frame to `cframe.txt` by default. This is useful with editors or other tools that reload a file when it changes.
 
@@ -165,6 +166,7 @@ python playback.py -o /tmp/current-frame.txt --no-terminal
 | `--reverse` | Off | Play the selected range backwards |
 | `--no-terminal` | Off | Suppress per-frame diagnostics (use `--terminal` to override config) |
 | `--config` | `playback.ini` in input directory | Use a different playback INI file |
+| `--dumpconf` | Off | Print the effective playback settings as JSON to stderr, then continue |
 
 Press `Ctrl+C` to stop playback cleanly; the player exits with status code `130` without printing a traceback.
 
