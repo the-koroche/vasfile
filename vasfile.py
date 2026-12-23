@@ -29,7 +29,7 @@ except ImportError as exc:
     ) from exc
 
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 CHARSETS = {
     "standard": " .:-=+*#%@",
     "blocks": " ░▒▓█",
@@ -198,6 +198,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("input", nargs="?", type=Path, help="Input video file")
     parser.add_argument("-o", "--output", type=Path, help="Output directory")
     parser.add_argument("--fps", type=float, help="Output frame rate (default: source video FPS)")
+    parser.add_argument("--start", type=float, default=0.0,
+                        help="Start time in seconds (inclusive; default: 0)")
+    parser.add_argument("--end", type=float,
+                        help="End time in seconds (exclusive; default: end of video)")
     parser.add_argument("--width", type=int, default=80, help="ASCII frame width")
     parser.add_argument("--height", type=int, help="ASCII frame height (default: preserve aspect ratio)")
     parser.add_argument("--sharpness", type=float, default=1.0,
@@ -252,8 +256,12 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         parser.error("--width must be at least 1")
     if args.height is not None and args.height < 1:
         parser.error("--height must be at least 1")
-    if args.fps is not None and args.fps <= 0:
-        parser.error("--fps must be greater than zero")
+    if args.fps is not None and (not math.isfinite(args.fps) or args.fps <= 0):
+        parser.error("--fps must be a finite number greater than zero")
+    if not math.isfinite(args.start) or args.start < 0:
+        parser.error("--start must be a finite number greater than or equal to zero")
+    if args.end is not None and (not math.isfinite(args.end) or args.end <= args.start):
+        parser.error("--end must be a finite number greater than --start")
     if not math.isfinite(args.sharpness) or not 0 <= args.sharpness <= 5:
         parser.error("--sharpness must be between 0 and 5")
     if not math.isfinite(args.motionblur) or not 0 <= args.motionblur <= 1:
@@ -287,6 +295,31 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         capture.release()
         parser.error("could not determine source video FPS")
 
+    source_duration = source_frames / source_fps if source_frames > 0 else None
+    if source_frames > 0:
+        start_frame = int(math.floor(args.start * source_fps + 1e-9))
+        if start_frame >= source_frames:
+            capture.release()
+            parser.error("--start is at or beyond the end of the source video")
+        if args.end is None:
+            end_frame = source_frames
+        else:
+            end_frame = min(source_frames, int(math.ceil(args.end * source_fps - 1e-9)))
+        if end_frame <= start_frame:
+            capture.release()
+            parser.error("the selected time range contains no source frames")
+        if not capture.set(cv2.CAP_PROP_POS_FRAMES, start_frame):
+            capture.release()
+            parser.error("could not seek to the requested --start position")
+        selected_source_frames = end_frame - start_frame
+    else:
+        if args.start > 0 or args.end is not None:
+            capture.release()
+            parser.error("cannot apply --start/--end because the source frame count is unavailable")
+        start_frame = 0
+        end_frame = None
+        selected_source_frames = None
+
     output_fps = args.fps or source_fps
     if output_fps > source_fps + 1e-9:
         capture.release()
@@ -317,17 +350,19 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
             np.arange(output_height, dtype=np.float32),
         )
 
-    progress = tqdm(total=source_frames or None, desc="Converting", unit="frame", dynamic_ncols=True) if tqdm else None
+    progress = tqdm(total=selected_source_frames, desc="Converting", unit="frame", dynamic_ncols=True) if tqdm else None
 
     try:
-        while True:
+        processed_source_frames = 0
+        while end_frame is None or start_frame + processed_source_frames < end_frame:
             ok, frame = capture.read()
             if not ok:
                 break
+            source_index = start_frame + processed_source_frames
+            processed_source_frames += 1
             if progress is not None:
                 progress.update(1)
-            source_index = int(capture.get(cv2.CAP_PROP_POS_FRAMES)) - 1
-            timestamp = source_index / source_fps
+            timestamp = (source_index - start_frame) / source_fps
 
             # Track and reproject the accumulated trail on every decoded source
             # frame, including frames omitted by a lower output FPS.
@@ -382,6 +417,9 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         "fps": output_fps,
         "total_frames": saved,
         "source_frames": source_frames,
+        "clip_start": start_frame / source_fps,
+        "clip_end": (end_frame / source_fps) if end_frame is not None else source_duration,
+        "clip_source_frames": processed_source_frames,
         "source_width": source_width,
         "source_height": source_height,
         "width": args.width,
