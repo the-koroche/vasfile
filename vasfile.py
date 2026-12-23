@@ -233,6 +233,7 @@ def build_playback_help() -> str:
     parser.add_argument("-i", "--input", type=Path, default=Path("."), help="Frames directory")
     parser.add_argument("-o", "--output", type=Path, default=Path("cframe.txt"), help="Current-frame output file")
     parser.add_argument("--config", type=Path, help="INI configuration file")
+    parser.add_argument("--dumpconf", action="store_true", help="Print effective playback configuration as JSON to stderr")
     parser.add_argument("--speed", type=float, default=None, help="Playback speed multiplier")
     parser.add_argument("--loop", action=argparse.BooleanOptionalAction, default=None, help="Loop playback")
     parser.add_argument("--start", type=int, default=None, help="First frame number (1-based)")
