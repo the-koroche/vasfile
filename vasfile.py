@@ -320,7 +320,7 @@ def write_playback(output_dir: Path, overwrite: bool) -> None:
     for path in (target, config_target):
         if path.exists() and not overwrite:
             raise FileExistsError(f"{path} already exists (use --overwrite to replace it)")
-    target.write_text(PLAYBACK_SOURCE, encoding="utf-8", newline="\\n")
+    target.write_text(PLAYBACK_SOURCE, encoding="utf-8", newline="\n")
     config_target.write_text(
         "[default]\n"
         "speed=1.0\n"
