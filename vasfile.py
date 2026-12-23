@@ -31,7 +31,7 @@ except ImportError as exc:
     ) from exc
 
 
-VERSION = "2.8.0"
+VERSION = "2.8.1"
 CHARSETS = {
     "standard": " .:-=+*#%@",
     "blocks": " ░▒▓█",
@@ -91,15 +91,16 @@ def load_playback_config(path: Path, parser: argparse.ArgumentParser) -> dict:
     unknown = set(config["default"]) - allowed
     if unknown:
         parser.error(f"unknown playback config option(s): {', '.join(sorted(unknown))}")
-    converters = {"speed": float, "loop": config["default"].getboolean, "start": int,
-                  "end": int, "reverse": config["default"].getboolean,
-                  "no-terminal": config["default"].getboolean}
+    converters = {"speed": float, "start": int, "end": int}
+    boolean_keys = {"loop", "reverse", "no-terminal"}
     values = {}
-    for key, converter in converters.items():
+    for key in converters.keys() | boolean_keys:
         if key in config["default"]:
             try:
-                values[key.replace("-", "_")] = converter(config["default"][key])
-            except (ValueError, TypeError) as exc:
+                value = (config.getboolean("default", key) if key in boolean_keys
+                         else converters[key](config["default"][key]))
+                values[key.replace("-", "_")] = value
+            except (ValueError, TypeError, configparser.Error) as exc:
                 parser.error(f"invalid value for '{key}' in {path}: {exc}")
     return values
 
@@ -119,9 +120,13 @@ def main() -> int:
     config_values = load_playback_config(config_path, parser) if config_path.is_file() else {}
     defaults = {"speed": 1.0, "loop": False, "start": 1, "end": None,
                 "reverse": False, "no_terminal": False}
-    for key, default in defaults.items():
-        cli_value = getattr(args, key)
-        setattr(args, key, cli_value if cli_value is not None else config_values.get(key, default))
+    effective = defaults | config_values
+    effective.update({
+        key: value for key in defaults
+        if (value := getattr(args, key)) is not None
+    })
+    for key, value in effective.items():
+        setattr(args, key, value)
 
     if args.speed <= 0:
         parser.error("--speed must be greater than zero")
@@ -296,19 +301,26 @@ def apply_generator_config(args: argparse.Namespace, parser: argparse.ArgumentPa
         if unknown:
             parser.error(f"unknown generator config option(s): {', '.join(sorted(unknown))}")
         converters = {"fps": float, "start": float, "end": float, "width": int,
-                      "height": int, "sharpness": float, "charset": str,
-                      "overwrite": config["default"].getboolean}
-        for key, converter in converters.items():
+                      "height": int, "sharpness": float, "charset": str}
+        boolean_keys = {"overwrite"}
+        for key in converters.keys() | boolean_keys:
             if key in config["default"]:
                 try:
-                    config_values[key] = converter(config["default"][key])
-                except (ValueError, TypeError) as exc:
+                    config_values[key] = (
+                        config.getboolean("default", key) if key in boolean_keys
+                        else converters[key](config["default"][key])
+                    )
+                except (ValueError, TypeError, configparser.Error) as exc:
                     parser.error(f"invalid value for '{key}' in {args.config}: {exc}")
     defaults = {"fps": None, "start": 0.0, "end": None, "width": 80,
                 "height": None, "sharpness": 1.0, "charset": "standard", "overwrite": False}
-    for key, default in defaults.items():
-        cli_value = getattr(args, key)
-        setattr(args, key, cli_value if cli_value is not None else config_values.get(key, default))
+    effective = defaults | config_values
+    effective.update({
+        key: value for key in defaults
+        if (value := getattr(args, key)) is not None
+    })
+    for key, value in effective.items():
+        setattr(args, key, value)
 
 
 def resolve_charset(value: str) -> str:
