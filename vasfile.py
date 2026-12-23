@@ -29,7 +29,7 @@ except ImportError as exc:
     ) from exc
 
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 CHARSETS = {
     "standard": " .:-=+*#%@",
     "blocks": " ░▒▓█",
@@ -201,7 +201,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--width", type=int, default=80, help="ASCII frame width")
     parser.add_argument("--height", type=int, help="ASCII frame height (default: preserve aspect ratio)")
     parser.add_argument("--sharpness", type=float, default=1.0,
-                        help="Unsharp-mask strength (0 disables it; range: 0–3)")
+                        help="Unsharp-mask strength (0 disables it; range: 0–5)")
+    parser.add_argument("--motionblur", type=float, default=0.0,
+                        help="Temporal motion-blur strength (0 disables it; range: 0–1)")
     parser.add_argument(
         "--charset", default="standard",
         help="Preset (standard, blocks, binary) or a custom dark-to-light character palette",
@@ -221,9 +223,12 @@ def resolve_charset(value: str) -> str:
     return palette
 
 
-def render_ascii(frame: np.ndarray, width: int, height: int, charset: str, sharpness: float) -> str:
+def prepare_gray(frame: np.ndarray, width: int, height: int) -> np.ndarray:
     resized = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
-    gray = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY)
+    return cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY)
+
+
+def render_ascii(gray: np.ndarray, charset: str, sharpness: float) -> str:
     if sharpness > 0:
         blurred = cv2.GaussianBlur(gray, (0, 0), sigmaX=1.0)
         gray = cv2.addWeighted(gray, 1.0 + sharpness, blurred, -sharpness, 0)
@@ -249,8 +254,10 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         parser.error("--height must be at least 1")
     if args.fps is not None and args.fps <= 0:
         parser.error("--fps must be greater than zero")
-    if not math.isfinite(args.sharpness) or not 0 <= args.sharpness <= 3:
-        parser.error("--sharpness must be between 0 and 3")
+    if not math.isfinite(args.sharpness) or not 0 <= args.sharpness <= 5:
+        parser.error("--sharpness must be between 0 and 5")
+    if not math.isfinite(args.motionblur) or not 0 <= args.motionblur <= 1:
+        parser.error("--motionblur must be between 0 and 1")
 
     try:
         charset = resolve_charset(args.charset)
@@ -296,6 +303,10 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     interval = 1.0 / output_fps
     next_frame_time = 0.0
     saved = 0
+    motion_state: np.ndarray | None = None
+    # Map strength 0..1 to a time constant of 0..250 ms.
+    motion_tau = args.motionblur * 0.25
+    motion_persistence = math.exp(-1.0 / (source_fps * motion_tau)) if motion_tau > 0 else 0.0
 
     progress = tqdm(total=source_frames or None, desc="Converting", unit="frame", dynamic_ncols=True) if tqdm else None
 
@@ -308,10 +319,25 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
                 progress.update(1)
             source_index = int(capture.get(cv2.CAP_PROP_POS_FRAMES)) - 1
             timestamp = source_index / source_fps
+
+            # Update EMA for every decoded source frame, including frames that
+            # will not be written at a lower output FPS.
+            if args.motionblur > 0:
+                gray = prepare_gray(frame, args.width, output_height).astype(np.float32)
+                if motion_state is None:
+                    motion_state = gray
+                else:
+                    motion_state *= motion_persistence
+                    motion_state += gray * (1.0 - motion_persistence)
+
             if timestamp + 1e-9 < next_frame_time:
                 continue
 
-            ascii_frame = render_ascii(frame, args.width, output_height, charset, args.sharpness)
+            if args.motionblur > 0:
+                processed_gray = np.clip(np.rint(motion_state), 0, 255).astype(np.uint8)
+            else:
+                processed_gray = prepare_gray(frame, args.width, output_height)
+            ascii_frame = render_ascii(processed_gray, charset, args.sharpness)
             saved += 1
             frame_path = output_dir / f"frame{saved:04d}.txt"
             frame_path.write_text(ascii_frame, encoding="utf-8", newline="\n")
@@ -340,6 +366,7 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         "height": output_height,
         "charset": charset,
         "sharpness": args.sharpness,
+        "motionblur": args.motionblur,
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
     metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
