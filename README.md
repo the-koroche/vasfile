@@ -183,6 +183,10 @@ frame=125/300 index=124 time=00:00:04.133/00:00:10.000 write=2.41ms elapsed=4.16
 - `elapsed` is monotonic wall-clock time since playback started.
 - `output` is the destination file.
 
+## AI assistance
+
+This project was developed with assistance from OpenAI ChatGPT and Codex. Their use is disclosed here for transparency.
+
 ## License
 
 VASFILE is distributed under the WTFPL. See [LICENSE](LICENSE).
