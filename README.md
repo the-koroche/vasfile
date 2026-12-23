@@ -63,7 +63,7 @@ Example:
 python vasfile.py input.mp4 -o ./output --config vasfile.ini --width 256
 ```
 
-The command-line value `--width 256` overrides `width=192` from the INI file. All explicitly supplied CLI options take precedence over config values. If `--config` is omitted, built-in defaults are used. Add `--dumpconf` to print the final, resolved conversion settings as formatted JSON to standard error before conversion starts. The dump includes the input/output paths and effective values (for example, source-derived FPS, calculated height, and the resolved character palette); conversion then proceeds normally.
+Configuration is resolved in three layers, from lowest to highest priority: built-in defaults, values from the INI file, then explicitly supplied CLI arguments. For example, `--width 256` overrides `width=192` from the INI file, while an omitted CLI option leaves the INI value in effect. Boolean INI values such as `overwrite=true` are parsed as booleans. If `--config` is omitted, built-in defaults are used. Add `--dumpconf` to print the final, resolved conversion settings as formatted JSON to standard error before conversion starts. The dump includes the input/output paths and effective values (for example, source-derived FPS, calculated height, and the resolved character palette); conversion then proceeds normally.
 
 Supported generator keys: `fps`, `start`, `end`, `width`, `height`, `sharpness`, `charset`, and `overwrite`. Omit a key to use its built-in default. Use `overwrite=true` or `--overwrite` to allow replacing existing output.
 
@@ -139,7 +139,7 @@ reverse=false
 no-terminal=false
 ```
 
-CLI arguments override values from `playback.ini`; boolean settings can also be explicitly disabled with `--no-loop` and `--no-reverse`. Use `--terminal` to re-enable diagnostics when the config sets `no-terminal=true`. Add `--dumpconf` to print the final playback settings as formatted JSON to standard error before playback begins; the player then continues normally.
+Playback configuration uses the same priority order: built-in defaults, then `playback.ini`, then explicitly supplied CLI arguments. Boolean INI values (`loop`, `reverse`, and `no-terminal`) are parsed as booleans; CLI flags such as `--no-loop`, `--no-reverse`, and `--terminal` can override them. Use `--terminal` to re-enable diagnostics when the config sets `no-terminal=true`. Add `--dumpconf` to print the final playback settings as formatted JSON to standard error before playback begins; the player then continues normally.
 
 The player writes the current frame to `cframe.txt` by default. This is useful with editors or other tools that reload a file when it changes.
 
