@@ -22,7 +22,7 @@ For a more informative progress display during generation, you can optionally in
 python -m pip install tqdm
 ```
 
-VASFILE works normally without it; the generated `playback.py` uses only the Python standard library.
+VASFILE works normally without it; the generated `playback.py` uses only the Python standard library. The generator and player use Python's standard-library `configparser` for INI configuration.
 
 ## Generate frames
 
@@ -41,6 +41,31 @@ Convert only a section of the source video (from 12.5 seconds up to, but not inc
 python vasfile.py input.mp4 -o ./output --start 12.5 --end 45
 ```
 ```
+
+### Generator configuration
+
+Use an INI file with a `[default]` section and pass it with `--config`. Only generator settings belong in this file; the input video and output directory remain command-line arguments.
+
+```ini
+[default]
+fps=24
+start=0
+end=30
+width=192
+sharpness=1.5
+charset=standard
+overwrite=false
+```
+
+Example:
+
+```bash
+python vasfile.py input.mp4 -o ./output --config vasfile.ini --width 256
+```
+
+The command-line value `--width 256` overrides `width=192` from the INI file. All explicitly supplied CLI options take precedence over config values. If `--config` is omitted, built-in defaults are used.
+
+Supported generator keys: `fps`, `start`, `end`, `width`, `height`, `sharpness`, `charset`, and `overwrite`. Omit a key to use its built-in default. Use `overwrite=true` or `--overwrite` to allow replacing existing output.
 
 The custom charset is interpreted from darkest to brightest. VASFILE maps grayscale pixel values to the supplied characters in their given order; it does not attempt to calculate the visual brightness of the characters themselves. Spaces are valid palette characters.
 
@@ -67,6 +92,7 @@ Built-in palettes:
 | `--charset` | `standard` | Built-in preset or custom dark-to-light character palette |
 | `--overwrite` | Off | Replace existing VASFILE output files |
 | `--playback-help` | Off | Print the standalone player's help |
+| `--config` | None | Read generator settings from an INI file |
 | `--version` | — | Print VASFILE version |
 
 Run `python vasfile.py --help` to see the generator options and the playback options together.
@@ -82,10 +108,11 @@ output/
 ├── frame0003.txt
 ├── ...
 ├── frameinfo.json
-└── playback.py
+├── playback.py
+└── playback.ini
 ```
 
-`frameinfo.json` stores the frame rate, frame count, dimensions, charset, sharpness and motion-blur settings, source video information, and VASFILE version. It also records the selected source clip boundaries and the number of source frames processed.
+`frameinfo.json` stores the frame rate, frame count, dimensions, charset, sharpness, source video information, and VASFILE version. It also records the selected source clip boundaries and the number of source frames processed. Generator settings are recorded here as metadata; `vasfile.ini` is an optional input configuration file and is not generated in the output directory.
 
 VASFILE applies moderate unsharp masking by default after resizing each frame to its ASCII dimensions. This emphasizes local contrast and small edges before grayscale values are mapped to characters. Set `--sharpness 0` to disable it; the supported range is `0`–`5`.
 
@@ -96,6 +123,22 @@ From the output directory:
 ```bash
 python playback.py
 ```
+
+The player automatically reads `playback.ini` from the input frames directory. You can provide another INI file with `--config /path/to/player.ini`. The generated file contains a `[default]` section with playback settings; edit it to change the default playback behavior.
+
+Example `playback.ini`:
+
+```ini
+[default]
+speed=1.5
+loop=true
+start=1
+# end is optional; omit it to play through the last frame
+reverse=false
+no-terminal=false
+```
+
+CLI arguments override values from `playback.ini`; boolean settings can also be explicitly disabled with `--no-loop` and `--no-reverse`. Use `--terminal` to re-enable diagnostics when the config sets `no-terminal=true`.
 
 The player writes the current frame to `cframe.txt` by default. This is useful with editors or other tools that reload a file when it changes.
 
@@ -120,7 +163,8 @@ python playback.py -o /tmp/current-frame.txt --no-terminal
 | `--start` | `1` | First frame number (1-based, inclusive) |
 | `--end` | Last frame | Last frame number (1-based, inclusive) |
 | `--reverse` | Off | Play the selected range backwards |
-| `--no-terminal` | Off | Suppress per-frame diagnostics |
+| `--no-terminal` | Off | Suppress per-frame diagnostics (use `--terminal` to override config) |
+| `--config` | `playback.ini` in input directory | Use a different playback INI file |
 
 Press `Ctrl+C` to stop playback cleanly; the player exits with status code `130` without printing a traceback.
 
