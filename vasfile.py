@@ -29,7 +29,7 @@ except ImportError as exc:
     ) from exc
 
 
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 CHARSETS = {
     "standard": " .:-=+*#%@",
     "blocks": " ░▒▓█",
