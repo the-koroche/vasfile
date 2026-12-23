@@ -43,6 +43,7 @@ PLAYBACK_SOURCE = r'''#!/usr/bin/env python3
 from __future__ import annotations
 
 import argparse
+import configparser
 import json
 import re
 import sys
@@ -62,12 +63,14 @@ def build_parser() -> argparse.ArgumentParser:
                         help="File to receive the current frame")
     parser.add_argument("--speed", type=float, default=None,
                         help="Playback speed multiplier")
-    parser.add_argument("--loop", action="store_true", default=None, help="Loop playback")
+    parser.add_argument("--loop", action=argparse.BooleanOptionalAction, default=None, help="Loop playback")
     parser.add_argument("--start", type=int, default=None, help="First frame number (1-based)")
     parser.add_argument("--end", type=int, help="Last frame number (1-based)")
-    parser.add_argument("--reverse", action="store_true", default=None, help="Play frames in reverse order")
-    parser.add_argument("--no-terminal", action="store_true", default=None,
+    parser.add_argument("--reverse", action=argparse.BooleanOptionalAction, default=None, help="Play frames in reverse order")
+    parser.add_argument("--no-terminal", dest="no_terminal", action="store_true", default=None,
                         help="Do not print per-frame diagnostics to the terminal")
+    parser.add_argument("--terminal", dest="no_terminal", action="store_false",
+                        help="Print per-frame diagnostics to the terminal")
     return parser
 
 
@@ -107,6 +110,8 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     config_path = args.config or (args.input / "playback.ini")
+    if args.config is not None and not config_path.is_file():
+        parser.error(f"config file not found: {config_path}")
     config_values = load_playback_config(config_path, parser) if config_path.is_file() else {}
     defaults = {"speed": 1.0, "loop": False, "start": 1, "end": None,
                 "reverse": False, "no_terminal": False}
@@ -212,11 +217,12 @@ def build_playback_help() -> str:
     parser.add_argument("-o", "--output", type=Path, default=Path("cframe.txt"), help="Current-frame output file")
     parser.add_argument("--config", type=Path, help="INI configuration file")
     parser.add_argument("--speed", type=float, default=None, help="Playback speed multiplier")
-    parser.add_argument("--loop", action="store_true", default=None, help="Loop playback")
+    parser.add_argument("--loop", action=argparse.BooleanOptionalAction, default=None, help="Loop playback")
     parser.add_argument("--start", type=int, default=None, help="First frame number (1-based)")
     parser.add_argument("--end", type=int, help="Last frame number (1-based)")
-    parser.add_argument("--reverse", action="store_true", default=None, help="Play frames in reverse order")
-    parser.add_argument("--no-terminal", action="store_true", default=None, help="Disable per-frame terminal diagnostics")
+    parser.add_argument("--reverse", action=argparse.BooleanOptionalAction, default=None, help="Play frames in reverse order")
+    parser.add_argument("--no-terminal", dest="no_terminal", action="store_true", default=None, help="Disable per-frame terminal diagnostics")
+    parser.add_argument("--terminal", dest="no_terminal", action="store_false", help="Enable per-frame terminal diagnostics")
     return parser.format_help()
 
 
@@ -247,7 +253,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--charset", default=None,
         help="Preset (standard, blocks, binary) or a custom dark-to-light character palette",
     )
-    parser.add_argument("--overwrite", action="store_true", default=None, help="Allow replacing existing output files")
+    parser.add_argument("--overwrite", action=argparse.BooleanOptionalAction, default=None, help="Allow replacing existing output files")
     parser.add_argument("--playback-help", action="store_true", help="Show playback.py help and exit")
     parser.add_argument("--version", action="version", version=f"VASFILE {VERSION}")
     return parser
