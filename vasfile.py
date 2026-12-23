@@ -206,8 +206,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--height", type=int, help="ASCII frame height (default: preserve aspect ratio)")
     parser.add_argument("--sharpness", type=float, default=1.0,
                         help="Unsharp-mask strength (0 disables it; range: 0–5)")
-    parser.add_argument("--motionblur", type=float, default=0.0,
-                        help="Temporal motion-blur strength (0 disables it; range: 0–1)")
     parser.add_argument(
         "--charset", default="standard",
         help="Preset (standard, blocks, binary) or a custom dark-to-light character palette",
@@ -264,8 +262,6 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         parser.error("--end must be a finite number greater than --start")
     if not math.isfinite(args.sharpness) or not 0 <= args.sharpness <= 5:
         parser.error("--sharpness must be between 0 and 5")
-    if not math.isfinite(args.motionblur) or not 0 <= args.motionblur <= 1:
-        parser.error("--motionblur must be between 0 and 1")
 
     try:
         charset = resolve_charset(args.charset)
@@ -336,20 +332,6 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     interval = 1.0 / output_fps
     next_frame_time = 0.0
     saved = 0
-    previous_gray: np.ndarray | None = None
-    motion_trail: np.ndarray | None = None
-    flow_estimator = None
-    flow_grid_x = flow_grid_y = None
-    # Map strength 0..1 to a temporal persistence of up to 250 ms.
-    motion_tau = args.motionblur * 0.25
-    motion_persistence = math.exp(-1.0 / (source_fps * motion_tau)) if motion_tau > 0 else 0.0
-    if args.motionblur > 0:
-        flow_estimator = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
-        flow_grid_x, flow_grid_y = np.meshgrid(
-            np.arange(args.width, dtype=np.float32),
-            np.arange(output_height, dtype=np.float32),
-        )
-
     progress = tqdm(total=selected_source_frames, desc="Converting", unit="frame", dynamic_ncols=True) if tqdm else None
 
     try:
@@ -364,36 +346,10 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
                 progress.update(1)
             timestamp = (source_index - start_frame) / source_fps
 
-            # Track and reproject the accumulated trail on every decoded source
-            # frame, including frames omitted by a lower output FPS.
-            if args.motionblur > 0:
-                gray = prepare_gray(frame, args.width, output_height)
-                if previous_gray is None:
-                    motion_trail = gray.astype(np.float32)
-                else:
-                    # Backward flow maps current-frame coordinates to the
-                    # corresponding sampling coordinates in the previous frame.
-                    backward_flow = flow_estimator.calc(gray, previous_gray, None)
-                    map_x = flow_grid_x + backward_flow[..., 0]
-                    map_y = flow_grid_y + backward_flow[..., 1]
-                    warped_trail = cv2.remap(
-                        motion_trail, map_x, map_y,
-                        interpolation=cv2.INTER_LINEAR,
-                        borderMode=cv2.BORDER_REPLICATE,
-                    )
-                    motion_trail = (
-                        gray.astype(np.float32) * (1.0 - motion_persistence)
-                        + warped_trail * motion_persistence
-                    )
-                previous_gray = gray
-
             if timestamp + 1e-9 < next_frame_time:
                 continue
 
-            if args.motionblur > 0:
-                processed_gray = np.clip(np.rint(motion_trail), 0, 255).astype(np.uint8)
-            else:
-                processed_gray = prepare_gray(frame, args.width, output_height)
+            processed_gray = prepare_gray(frame, args.width, output_height)
             ascii_frame = render_ascii(processed_gray, charset, args.sharpness)
             saved += 1
             frame_path = output_dir / f"frame{saved:04d}.txt"
@@ -426,8 +382,6 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         "height": output_height,
         "charset": charset,
         "sharpness": args.sharpness,
-        "motionblur": args.motionblur,
-        "motionblur_method": "dis" if args.motionblur > 0 else None,
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
     metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
