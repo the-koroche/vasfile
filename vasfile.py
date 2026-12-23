@@ -8,6 +8,7 @@ playback.py beside them.
 from __future__ import annotations
 
 import argparse
+import configparser
 import json
 import math
 from datetime import datetime, timezone
@@ -29,7 +30,7 @@ except ImportError as exc:
     ) from exc
 
 
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 CHARSETS = {
     "standard": " .:-=+*#%@",
     "blocks": " ░▒▓█",
@@ -56,17 +57,44 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("-i", "--input", type=Path, default=Path("."),
                         help="Directory containing frame TXT files and frameinfo.json")
+    parser.add_argument("--config", type=Path, help="INI config path (default: playback.ini in input directory)")
     parser.add_argument("-o", "--output", type=Path, default=Path("cframe.txt"),
                         help="File to receive the current frame")
-    parser.add_argument("--speed", type=float, default=1.0,
+    parser.add_argument("--speed", type=float, default=None,
                         help="Playback speed multiplier")
-    parser.add_argument("--loop", action="store_true", help="Loop playback")
-    parser.add_argument("--start", type=int, default=1, help="First frame number (1-based)")
+    parser.add_argument("--loop", action="store_true", default=None, help="Loop playback")
+    parser.add_argument("--start", type=int, default=None, help="First frame number (1-based)")
     parser.add_argument("--end", type=int, help="Last frame number (1-based)")
-    parser.add_argument("--reverse", action="store_true", help="Play frames in reverse order")
-    parser.add_argument("--no-terminal", action="store_true",
+    parser.add_argument("--reverse", action="store_true", default=None, help="Play frames in reverse order")
+    parser.add_argument("--no-terminal", action="store_true", default=None,
                         help="Do not print per-frame diagnostics to the terminal")
     return parser
+
+
+def load_playback_config(path: Path, parser: argparse.ArgumentParser) -> dict:
+    config = configparser.ConfigParser()
+    try:
+        with path.open(encoding="utf-8") as stream:
+            config.read_file(stream)
+    except (OSError, configparser.Error) as exc:
+        parser.error(f"could not read config {path}: {exc}")
+    if not config.has_section("default"):
+        parser.error(f"config {path} must contain a [default] section")
+    allowed = {"speed", "loop", "start", "end", "reverse", "no-terminal"}
+    unknown = set(config["default"]) - allowed
+    if unknown:
+        parser.error(f"unknown playback config option(s): {', '.join(sorted(unknown))}")
+    converters = {"speed": float, "loop": config["default"].getboolean, "start": int,
+                  "end": int, "reverse": config["default"].getboolean,
+                  "no-terminal": config["default"].getboolean}
+    values = {}
+    for key, converter in converters.items():
+        if key in config["default"]:
+            try:
+                values[key.replace("-", "_")] = converter(config["default"][key])
+            except (ValueError, TypeError) as exc:
+                parser.error(f"invalid value for '{key}' in {path}: {exc}")
+    return values
 
 
 def _format_time(seconds: float) -> str:
@@ -78,6 +106,13 @@ def _format_time(seconds: float) -> str:
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
+    config_path = args.config or (args.input / "playback.ini")
+    config_values = load_playback_config(config_path, parser) if config_path.is_file() else {}
+    defaults = {"speed": 1.0, "loop": False, "start": 1, "end": None,
+                "reverse": False, "no_terminal": False}
+    for key, default in defaults.items():
+        cli_value = getattr(args, key)
+        setattr(args, key, cli_value if cli_value is not None else config_values.get(key, default))
 
     if args.speed <= 0:
         parser.error("--speed must be greater than zero")
@@ -175,12 +210,13 @@ def build_playback_help() -> str:
     )
     parser.add_argument("-i", "--input", type=Path, default=Path("."), help="Frames directory")
     parser.add_argument("-o", "--output", type=Path, default=Path("cframe.txt"), help="Current-frame output file")
-    parser.add_argument("--speed", type=float, default=1.0, help="Playback speed multiplier")
-    parser.add_argument("--loop", action="store_true", help="Loop playback")
-    parser.add_argument("--start", type=int, default=1, help="First frame number (1-based)")
+    parser.add_argument("--config", type=Path, help="INI configuration file")
+    parser.add_argument("--speed", type=float, default=None, help="Playback speed multiplier")
+    parser.add_argument("--loop", action="store_true", default=None, help="Loop playback")
+    parser.add_argument("--start", type=int, default=None, help="First frame number (1-based)")
     parser.add_argument("--end", type=int, help="Last frame number (1-based)")
-    parser.add_argument("--reverse", action="store_true", help="Play frames in reverse order")
-    parser.add_argument("--no-terminal", action="store_true", help="Disable per-frame terminal diagnostics")
+    parser.add_argument("--reverse", action="store_true", default=None, help="Play frames in reverse order")
+    parser.add_argument("--no-terminal", action="store_true", default=None, help="Disable per-frame terminal diagnostics")
     return parser.format_help()
 
 
@@ -197,23 +233,55 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("input", nargs="?", type=Path, help="Input video file")
     parser.add_argument("-o", "--output", type=Path, help="Output directory")
+    parser.add_argument("--config", type=Path, help="INI configuration file")
     parser.add_argument("--fps", type=float, help="Output frame rate (default: source video FPS)")
-    parser.add_argument("--start", type=float, default=0.0,
+    parser.add_argument("--start", type=float, default=None,
                         help="Start time in seconds (inclusive; default: 0)")
     parser.add_argument("--end", type=float,
                         help="End time in seconds (exclusive; default: end of video)")
-    parser.add_argument("--width", type=int, default=80, help="ASCII frame width")
+    parser.add_argument("--width", type=int, default=None, help="ASCII frame width")
     parser.add_argument("--height", type=int, help="ASCII frame height (default: preserve aspect ratio)")
-    parser.add_argument("--sharpness", type=float, default=1.0,
+    parser.add_argument("--sharpness", type=float, default=None,
                         help="Unsharp-mask strength (0 disables it; range: 0–5)")
     parser.add_argument(
-        "--charset", default="standard",
+        "--charset", default=None,
         help="Preset (standard, blocks, binary) or a custom dark-to-light character palette",
     )
-    parser.add_argument("--overwrite", action="store_true", help="Allow replacing existing output files")
+    parser.add_argument("--overwrite", action="store_true", default=None, help="Allow replacing existing output files")
     parser.add_argument("--playback-help", action="store_true", help="Show playback.py help and exit")
     parser.add_argument("--version", action="version", version=f"VASFILE {VERSION}")
     return parser
+
+
+def apply_generator_config(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    config_values = {}
+    if args.config is not None:
+        config = configparser.ConfigParser()
+        try:
+            with args.config.open(encoding="utf-8") as stream:
+                config.read_file(stream)
+        except (OSError, configparser.Error) as exc:
+            parser.error(f"could not read config {args.config}: {exc}")
+        if not config.has_section("default"):
+            parser.error(f"config {args.config} must contain a [default] section")
+        allowed = {"fps", "start", "end", "width", "height", "sharpness", "charset", "overwrite"}
+        unknown = set(config["default"]) - allowed
+        if unknown:
+            parser.error(f"unknown generator config option(s): {', '.join(sorted(unknown))}")
+        converters = {"fps": float, "start": float, "end": float, "width": int,
+                      "height": int, "sharpness": float, "charset": str,
+                      "overwrite": config["default"].getboolean}
+        for key, converter in converters.items():
+            if key in config["default"]:
+                try:
+                    config_values[key] = converter(config["default"][key])
+                except (ValueError, TypeError) as exc:
+                    parser.error(f"invalid value for '{key}' in {args.config}: {exc}")
+    defaults = {"fps": None, "start": 0.0, "end": None, "width": 80,
+                "height": None, "sharpness": 1.0, "charset": "standard", "overwrite": False}
+    for key, default in defaults.items():
+        cli_value = getattr(args, key)
+        setattr(args, key, cli_value if cli_value is not None else config_values.get(key, default))
 
 
 def resolve_charset(value: str) -> str:
@@ -240,9 +308,21 @@ def render_ascii(gray: np.ndarray, charset: str, sharpness: float) -> str:
 
 def write_playback(output_dir: Path, overwrite: bool) -> None:
     target = output_dir / "playback.py"
-    if target.exists() and not overwrite:
-        raise FileExistsError(f"{target} already exists (use --overwrite to replace it)")
-    target.write_text(PLAYBACK_SOURCE, encoding="utf-8", newline="\n")
+    config_target = output_dir / "playback.ini"
+    for path in (target, config_target):
+        if path.exists() and not overwrite:
+            raise FileExistsError(f"{path} already exists (use --overwrite to replace it)")
+    target.write_text(PLAYBACK_SOURCE, encoding="utf-8", newline="\\n")
+    config_target.write_text(
+        "[default]\\n"
+        "speed=1.0\\n"
+        "loop=false\\n"
+        "start=1\\n"
+        "# end is omitted to play through the last frame\\n"
+        "reverse=false\\n"
+        "no-terminal=false\\n",
+        encoding="utf-8", newline="\\n",
+    )
 
 
 def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -276,7 +356,7 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     existing_frames = list(output_dir.glob("frame*.txt"))
     metadata_path = output_dir / "frameinfo.json"
     playback_path = output_dir / "playback.py"
-    if not args.overwrite and (existing_frames or metadata_path.exists() or playback_path.exists()):
+    if not args.overwrite and (existing_frames or metadata_path.exists() or playback_path.exists() or (output_dir / "playback.ini").exists()):
         parser.error("output directory already contains VASFILE files (use --overwrite)")
 
     capture = cv2.VideoCapture(str(args.input))
@@ -325,7 +405,7 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     if args.overwrite:
         for old_frame in existing_frames:
             old_frame.unlink()
-        for old_file in (metadata_path, playback_path):
+        for old_file in (metadata_path, playback_path, output_dir / "playback.ini"):
             if old_file.exists():
                 old_file.unlink()
 
@@ -398,6 +478,7 @@ def main() -> int:
     if args.playback_help:
         print(build_playback_help(), end="")
         return 0
+    apply_generator_config(args, parser)
     return convert_video(args, parser)
 
 
