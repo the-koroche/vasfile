@@ -11,6 +11,7 @@ import argparse
 import configparser
 import json
 import math
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -59,6 +60,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-i", "--input", type=Path, default=Path("."),
                         help="Directory containing frame TXT files and frameinfo.json")
     parser.add_argument("--config", type=Path, help="INI config path (default: playback.ini in input directory)")
+    parser.add_argument("--dumpconf", action="store_true",
+                        help="Print the effective playback configuration as JSON to stderr")
     parser.add_argument("-o", "--output", type=Path, default=Path("cframe.txt"),
                         help="File to receive the current frame")
     parser.add_argument("--speed", type=float, default=None,
@@ -147,6 +150,19 @@ def main() -> int:
         parser.error("--end must be greater than or equal to --start")
     if end > total_frames:
         parser.error(f"--end exceeds available frame count ({total_frames})")
+
+    if args.dumpconf:
+        print(json.dumps({
+            "input": str(input_dir),
+            "output": str(args.output),
+            "config": str(config_path) if config_path.is_file() else None,
+            "speed": args.speed,
+            "loop": args.loop,
+            "start": args.start,
+            "end": end,
+            "reverse": args.reverse,
+            "no_terminal": args.no_terminal,
+        }, ensure_ascii=False, indent=2), file=sys.stderr, flush=True)
 
     frame_numbers = list(range(args.start, end + 1))
     if args.reverse:
@@ -242,6 +258,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("input", nargs="?", type=Path, help="Input video file")
     parser.add_argument("-o", "--output", type=Path, help="Output directory")
     parser.add_argument("--config", type=Path, help="INI configuration file")
+    parser.add_argument("--dumpconf", action="store_true",
+                        help="Print the effective conversion configuration as JSON to stderr")
     parser.add_argument("--fps", type=float, help="Output frame rate (default: source video FPS)")
     parser.add_argument("--start", type=float, default=None,
                         help="Start time in seconds (inclusive; default: 0)")
@@ -409,6 +427,22 @@ def convert_video(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         capture.release()
         parser.error("--fps cannot exceed the source video FPS")
     output_height = args.height or max(1, round(args.width * source_height / max(1, source_width) * 0.5))
+
+    if args.dumpconf:
+        effective_end = (end_frame / source_fps) if end_frame is not None else source_duration
+        print(json.dumps({
+            "input": str(args.input),
+            "output": str(output_dir),
+            "config": str(args.config) if args.config is not None else None,
+            "fps": output_fps,
+            "start": start_frame / source_fps,
+            "end": effective_end,
+            "width": args.width,
+            "height": output_height,
+            "sharpness": args.sharpness,
+            "charset": charset,
+            "overwrite": args.overwrite,
+        }, ensure_ascii=False, indent=2), file=sys.stderr, flush=True)
 
     if args.overwrite:
         for old_frame in existing_frames:
