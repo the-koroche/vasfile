@@ -71,6 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Do not print per-frame diagnostics to the terminal")
     parser.add_argument("--terminal", dest="no_terminal", action="store_false",
                         help="Print per-frame diagnostics to the terminal")
+    parser.set_defaults(no_terminal=None)
     return parser
 
 
@@ -223,6 +224,7 @@ def build_playback_help() -> str:
     parser.add_argument("--reverse", action=argparse.BooleanOptionalAction, default=None, help="Play frames in reverse order")
     parser.add_argument("--no-terminal", dest="no_terminal", action="store_true", default=None, help="Disable per-frame terminal diagnostics")
     parser.add_argument("--terminal", dest="no_terminal", action="store_false", help="Enable per-frame terminal diagnostics")
+    parser.set_defaults(no_terminal=None)
     return parser.format_help()
 
 
@@ -320,14 +322,14 @@ def write_playback(output_dir: Path, overwrite: bool) -> None:
             raise FileExistsError(f"{path} already exists (use --overwrite to replace it)")
     target.write_text(PLAYBACK_SOURCE, encoding="utf-8", newline="\\n")
     config_target.write_text(
-        "[default]\\n"
-        "speed=1.0\\n"
-        "loop=false\\n"
-        "start=1\\n"
-        "# end is omitted to play through the last frame\\n"
-        "reverse=false\\n"
-        "no-terminal=false\\n",
-        encoding="utf-8", newline="\\n",
+        "[default]\n"
+        "speed=1.0\n"
+        "loop=false\n"
+        "start=1\n"
+        "# end is omitted to play through the last frame\n"
+        "reverse=false\n"
+        "no-terminal=false\n",
+        encoding="utf-8", newline="\n",
     )
 
 
