@@ -34,12 +34,12 @@ Example with a custom palette:
 
 ```bash
 python vasfile.py input.mp4 -o ./output --width 120 --fps 24 --charset " .1@" --sharpness 1.2
+```
 
 Convert only a section of the source video (from 12.5 seconds up to, but not including, 45 seconds):
 
 ```bash
 python vasfile.py input.mp4 -o ./output --start 12.5 --end 45
-```
 ```
 
 ### Generator configuration
